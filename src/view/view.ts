@@ -63,6 +63,33 @@ declare function acquireVsCodeApi(): {
 
 const vscode = acquireVsCodeApi();
 
+function isTaskCheckboxClick(
+	listItem: HTMLElement,
+	event: MouseEvent,
+): boolean {
+	if (event.target !== listItem) return false;
+
+	const itemRect = listItem.getBoundingClientRect();
+	const markerStyle = getComputedStyle(listItem, '::before');
+	const markerLeft = itemRect.left + Number.parseFloat(markerStyle.left);
+	const markerTop = itemRect.top + Number.parseFloat(markerStyle.top);
+	const markerWidth =
+		Number.parseFloat(markerStyle.width) +
+		Number.parseFloat(markerStyle.borderLeftWidth) +
+		Number.parseFloat(markerStyle.borderRightWidth);
+	const markerHeight =
+		Number.parseFloat(markerStyle.height) +
+		Number.parseFloat(markerStyle.borderTopWidth) +
+		Number.parseFloat(markerStyle.borderBottomWidth);
+
+	return (
+		event.clientX >= markerLeft &&
+		event.clientX <= markerLeft + markerWidth &&
+		event.clientY >= markerTop &&
+		event.clientY <= markerTop + markerHeight
+	);
+}
+
 // Global error handler — show errors visually in the webview
 function showError(msg: string): void {
 	console.error(`[view] ${msg}`);
@@ -164,6 +191,40 @@ const syncPlugin = $prose((ctx) => {
 					}, UPDATE_DELAY_MS);
 				},
 			};
+		},
+	});
+});
+
+const taskListTogglePlugin = $prose(() => {
+	return new Plugin({
+		props: {
+			handleClickOn(view, _pos, node, nodePos, event) {
+				if (
+					node.type.name !== 'list_item' ||
+					typeof node.attrs.checked !== 'boolean'
+				) {
+					return false;
+				}
+
+				const listItem = view.nodeDOM(nodePos);
+				if (
+					!(listItem instanceof HTMLElement) ||
+					!isTaskCheckboxClick(listItem, event)
+				) {
+					return false;
+				}
+
+				event.preventDefault();
+				view.dispatch(
+					view.state.tr.setNodeAttribute(
+						nodePos,
+						'checked',
+						!node.attrs.checked,
+					),
+				);
+				view.focus();
+				return true;
+			},
 		},
 	});
 });
@@ -297,6 +358,7 @@ async function createEditor(
 		})
 		.use(commonmark)
 		.use(gfm)
+		.use(taskListTogglePlugin)
 		.use(tableBlock)
 		.config(configureTableBlock)
 		.use(remarkFrontmatterPlugin)
